@@ -1,5 +1,5 @@
 
-name: .NET 11 WebAPI Build and Deploy
+name: Build Push and Deploy .NET 11 API
 
 on:
   push:
@@ -8,70 +8,142 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-
-  build-deploy:
-
-    name: Build and Deploy WebAPI
+  build-push-deploy:
 
     runs-on: [self-hosted, Windows, X64]
 
+    env:
+      IMAGE_NAME: madhavbmr7575/webapp-kubeapp
+
     steps:
 
-      # 1. Checkout source code
-      - name: Checkout Repository
-        uses: actions/checkout@v7
+      # 1. Get source code from GitHub
+      - name: Checkout source code
+        uses: actions/checkout@v4
 
-      # 2. Setup .NET 11 SDK
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v6
+      # 2. Setup .NET SDK
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
 
-      # 3. Verify SDK
-      - name: Check .NET Version
-        run: dotnet --version
-
-      # 4. Restore NuGet packages
-      - name: Restore Dependencies
+      # 3. Restore NuGet packages
+      - name: Restore dependencies
+        shell: powershell
         run: dotnet restore WebApp_KubeApp.csproj
 
-      # 5. Build application
-      - name: Build WebAPI
+      # 4. Build .NET application
+      - name: Build application
+        shell: powershell
         run: dotnet build WebApp_KubeApp.csproj -c Release --no-restore
 
-      # 6. Publish application
-      - name: Publish WebAPI
-        run: dotnet publish WebApp_KubeApp.csproj -c Release -o ./publish --no-build
+      # 5. Login to Docker Hub
+      - name: Docker Hub Login
+        shell: powershell
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_MADHAVBMR7575}}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_TOKEN)) {
+            throw "Docker Hub token is missing."
+          }
 
-      # 7. Verify Docker
-      - name: Check Docker
-        run: docker info
+          $env:DOCKERHUB_TOKEN | docker login `
+            --username $env:DOCKERHUB_MADHAVBMR7575 `
+            --password-stdin
 
-      # 8. Build Docker image
-      - name: Build Docker Image
-        run: docker build -t webapp-kubeapp:latest .
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker Hub login failed."
+          }
 
-      # 9. Stop existing container
-      - name: Stop Existing Container
+      # 6. Build Docker image
+      - name: Build Docker image
+        shell: powershell
+        run: |
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+
+          docker build `
+            -t "$env:IMAGE_NAME`:latest" `
+            -t "$env:IMAGE_NAME`:$shortSha" `
+            .
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker image build failed."
+          }
+
+      # 7. Push image to Docker Hub
+      - name: Push Docker image
+        shell: powershell
+        run: |
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+
+          docker push "$env:IMAGE_NAME`:latest"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker latest image push failed."
+          }
+
+          docker push "$env:IMAGE_NAME`:$shortSha"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker versioned image push failed."
+          }
+
+      # 8. Pull latest image from Docker Hub
+      - name: Pull Docker image
+        shell: powershell
+        run: |
+          docker pull "$env:IMAGE_NAME`:latest"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker image pull failed."
+          }
+
+      # 9. Remove old container
+      - name: Remove old container
         shell: powershell
         run: |
           $container = docker ps -aq --filter "name=^webapp-kubeapp$"
 
           if ($container) {
-              docker rm -f webapp-kubeapp
+            docker rm -f webapp-kubeapp
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Unable to remove old container."
+            }
           }
 
-      # 10. Deploy new container
-      - name: Deploy WebAPI
-        run: >
-          docker run -d
-          --name webapp-kubeapp
-          --restart unless-stopped
-          -p 8080:8080
-          -e ASPNETCORE_ENVIRONMENT=Development
-          webapp-kubeapp:latest
+      # 10. Deploy new container to local Docker Desktop
+      - name: Deploy application
+        shell: powershell
+        run: |
+          docker run -d `
+            --name webapp-kubeapp `
+            --restart unless-stopped `
+            -p 8080:8080 `
+            -e ASPNETCORE_ENVIRONMENT=Development `
+            "$env:IMAGE_NAME`:latest"
 
-      # 11. Verify deployment
-      - name: Verify Container
-        run: docker ps --filter "name=webapp-kubeapp"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Container deployment failed."
+          }
+
+      # 11. Verify container
+      - name: Verify deployment
+        shell: powershell
+        run: |
+          docker ps --filter "name=webapp-kubeapp"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Container verification failed."
+          }
+
+          docker logs --tail 50 webapp-kubeapp
+
+      # 12. Logout from Docker Hub
+      - name: Docker Hub Logout
+        if: always()
+        shell: powershell
+        run: docker logout
