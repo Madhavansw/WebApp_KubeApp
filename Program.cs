@@ -11,16 +11,13 @@ builder.Services.AddSwaggerGen();
 var app = builder.Build();
 
 // Configure HTTP request pipeline
-if (app.Environment.IsDevelopment())
+// Redirect HTTP to HTTPS only when HTTPS is configured.
+if (!app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseHttpsRedirection();
 }
 
-app.UseHttpsRedirection();
-
 app.UseAuthorization();
-
 // Map controller routes
 app.MapControllers();
 
