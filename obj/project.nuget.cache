@@ -1,11 +1,16 @@
 {
   "version": 2,
-  "dgSpecHash": "8hCsuyvvIf4=",
+  "dgSpecHash": "lOC6rft7Ghs=",
   "success": true,
   "projectFilePath": "C:\\Users\\mbakkamuntala\\Desktop\\Repo\\WebApp_KubeApp\\WebApp_KubeApp.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\mbakkamuntala\\.nuget\\packages\\microsoft.aspnetcore.openapi\\11.0.0-rc.2.26504.105\\microsoft.aspnetcore.openapi.11.0.0-rc.2.26504.105.nupkg.sha512",
-    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\microsoft.openapi\\3.10.2\\microsoft.openapi.3.10.2.nupkg.sha512"
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\microsoft.extensions.apidescription.server\\11.0.0\\microsoft.extensions.apidescription.server.11.0.0.nupkg.sha512",
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\microsoft.openapi\\3.11.0\\microsoft.openapi.3.11.0.nupkg.sha512",
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\swashbuckle.aspnetcore\\11.0.1\\swashbuckle.aspnetcore.11.0.1.nupkg.sha512",
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\swashbuckle.aspnetcore.swagger\\11.0.1\\swashbuckle.aspnetcore.swagger.11.0.1.nupkg.sha512",
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\swashbuckle.aspnetcore.swaggergen\\11.0.1\\swashbuckle.aspnetcore.swaggergen.11.0.1.nupkg.sha512",
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\swashbuckle.aspnetcore.swaggerui\\11.0.1\\swashbuckle.aspnetcore.swaggerui.11.0.1.nupkg.sha512"
   ],
   "logs": []
 }
