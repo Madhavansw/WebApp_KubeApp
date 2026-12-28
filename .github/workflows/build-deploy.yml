@@ -1,3 +1,4 @@
+
 name: .NET 11 Web API - Build, Push and Deploy
 
 on:
@@ -12,12 +13,11 @@ permissions:
 
 jobs:
   build-push-deploy:
-    name: Build, Push and Deploy to Local Docker
+    name: Build, Push and Deploy
     runs-on: [self-hosted, Windows, X64]
 
     env:
       IMAGE_NAME: madhavbmr7575/webapp-kubeapp
-      DOTNET_INSTALL_DIR: ${{ runner.temp }}\.dotnet
 
     steps:
 
@@ -25,9 +25,11 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      # 2. Install .NET 11 SDK
+      # 2. Setup .NET 11 SDK
       - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ github.workspace }}\.dotnet
         with:
           dotnet-version: '11.0.x'
 
@@ -64,7 +66,7 @@ jobs:
             throw "Application build failed."
           }
 
-      # 6. Login to Docker Hub
+      # 6. Docker Hub Login
       - name: Docker Hub Login
         shell: powershell
         env:
@@ -91,32 +93,36 @@ jobs:
       - name: Build Docker Image
         shell: powershell
         run: |
+          $shortSha = $env:GITHUB_SHA.Substring(0,7)
+
           docker build `
             -t "${env:IMAGE_NAME}:latest" `
-            -t "${env:IMAGE_NAME}:${env:GITHUB_SHA}".Substring(0,7) `
+            -t "${env:IMAGE_NAME}:$shortSha" `
             .
 
           if ($LASTEXITCODE -ne 0) {
             throw "Docker image build failed."
           }
 
-      # 8. Push Docker image to Docker Hub
+      # 8. Push images to Docker Hub
       - name: Push Docker Image
         shell: powershell
         run: |
+          $shortSha = $env:GITHUB_SHA.Substring(0,7)
+
           docker push "${env:IMAGE_NAME}:latest"
 
           if ($LASTEXITCODE -ne 0) {
-            throw "Docker image push failed."
+            throw "Docker latest image push failed."
           }
 
-          docker push "${env:IMAGE_NAME}:$($env:GITHUB_SHA.Substring(0,7))"
+          docker push "${env:IMAGE_NAME}:$shortSha"
 
           if ($LASTEXITCODE -ne 0) {
-            throw "Docker image SHA tag push failed."
+            throw "Docker SHA image push failed."
           }
 
-      # 9. Pull latest image from Docker Hub
+      # 9. Pull latest image
       - name: Pull Docker Image
         shell: powershell
         run: |
@@ -126,11 +132,13 @@ jobs:
             throw "Docker image pull failed."
           }
 
-      # 10. Stop and remove existing container
+      # 10. Remove existing container
       - name: Remove Existing Container
         shell: powershell
         run: |
-          $existing = docker ps -a --filter "name=^/webapp-kubeapp$" --format "{{.Names}}"
+          $existing = docker ps -a `
+            --filter "name=^/webapp-kubeapp$" `
+            --format "{{.Names}}"
 
           if ($existing -contains "webapp-kubeapp") {
             docker rm -f webapp-kubeapp
@@ -140,7 +148,7 @@ jobs:
             }
           }
 
-      # 11. Deploy container to local Docker Desktop
+      # 11. Deploy to local Docker Desktop
       - name: Deploy to Local Docker
         shell: powershell
         run: |
@@ -161,20 +169,21 @@ jobs:
         run: |
           Start-Sleep -Seconds 10
 
-          docker ps --filter "name=webapp-kubeapp"
-
           $status = docker inspect `
             --format '{{.State.Running}}' webapp-kubeapp
 
-          if ($status -ne "true") {
+          if ($LASTEXITCODE -ne 0 -or $status -ne "true") {
             docker logs webapp-kubeapp
             throw "Container is not running."
           }
 
-          Write-Host "Application deployed successfully!"
-          Write-Host "Swagger URL: http://localhost:8080/swagger"
+          docker ps --filter "name=webapp-kubeapp"
+          docker logs --tail 50 webapp-kubeapp
 
-      # 13. Docker Hub logout
+          Write-Host "Deployment successful!"
+          Write-Host "Swagger: http://localhost:8080/swagger"
+
+      # 13. Logout from Docker Hub
       - name: Docker Hub Logout
         if: always()
         shell: powershell
