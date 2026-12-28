@@ -1,0 +1,11 @@
+@WebApp_KubeApp_HostAddress = http://localhost:5187
+
+GET {{WebApp_KubeApp_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{WebApp_KubeApp_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

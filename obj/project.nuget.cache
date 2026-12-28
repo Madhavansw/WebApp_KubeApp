@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "8hCsuyvvIf4=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\mbakkamuntala\\Desktop\\Repo\\WebApp_KubeApp\\WebApp_KubeApp.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\microsoft.aspnetcore.openapi\\11.0.0-rc.2.26504.105\\microsoft.aspnetcore.openapi.11.0.0-rc.2.26504.105.nupkg.sha512",
+    "C:\\Users\\mbakkamuntala\\.nuget\\packages\\microsoft.openapi\\3.10.2\\microsoft.openapi.3.10.2.nupkg.sha512"
+  ],
+  "logs": []
+}
