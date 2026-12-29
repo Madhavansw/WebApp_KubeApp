@@ -1,31 +1,122 @@
-name: Build and deploy
+
+name: Build Push and Deploy Local Docker
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+
+  workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          tags: madhavbmr7575/my-image:latest
+  build-deploy:
+    runs-on: [self-hosted, Windows, X64]
 
-  deploy:
-    needs: build
-    runs-on: self-hosted
     steps:
-      - uses: actions/checkout@v6
-      - uses: docker/login-action@v4
+
+      # 1. Checkout code
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Setup .NET
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - run: docker compose up -d --pull always
+          dotnet-version: '8.0.x'
+
+      # 3. Restore
+      - name: Restore
+        shell: powershell
+        run: |
+          dotnet restore WebApp_KubeApp.csproj
+
+      # 4. Build
+      - name: Build
+        shell: powershell
+        run: |
+          dotnet build WebApp_KubeApp.csproj `
+            --configuration Release `
+            --no-restore
+
+      # 5. Verify Docker Desktop
+      - name: Verify Docker Desktop
+        shell: powershell
+        run: |
+          docker version
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker Desktop is not running"
+          }
+
+      # 6. Login Docker Hub
+      - name: Docker Hub Login
+        shell: powershell
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets['dockethub-token'] }}
+        run: |
+          $env:DOCKERHUB_TOKEN |
+            docker login -u $env:DOCKERHUB_USERNAME --password-stdin
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker Hub login failed"
+          }
+
+      # 7. Build Docker image
+      - name: Build Docker Image
+        shell: powershell
+        run: |
+          docker build -t madhavbmr7575/webapp-kubeapp:v1 .
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker build failed"
+          }
+
+      # 8. Push image to Docker Hub
+      - name: Push Docker Image
+        shell: powershell
+        run: |
+          docker push madhavbmr7575/webapp-kubeapp:v1
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker push failed"
+          }
+
+      # 9. Verify Compose file
+      - name: Verify Compose File
+        shell: powershell
+        run: |
+          if (!(Test-Path "docker/docker-compose.yml")) {
+            throw "docker/docker-compose.yml not found"
+          }
+
+      # 10. Deploy to local Docker Desktop
+      - name: Deploy to Local Docker Desktop
+        shell: powershell
+        run: |
+          docker compose -f docker/docker-compose.yml pull
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker image pull failed"
+          }
+
+          docker compose -f docker/docker-compose.yml up -d --force-recreate --remove-orphans
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Local Docker deployment failed"
+          }
+
+      # 11. Verify local containers
+      - name: Verify Local Deployment
+        shell: powershell
+        run: |
+          docker compose -f docker/docker-compose.yml ps
+
+          docker ps
+
+      # 12. Logout
+      - name: Docker Hub Logout
+        if: always()
+        shell: powershell
+        run: |
+          docker logout
