@@ -1,0 +1,18 @@
+
+      - name: Verify Docker Files
+        shell: powershell
+        run: |
+          Set-Location $env:GITHUB_WORKSPACE
+
+          Write-Host "Repository: $env:GITHUB_WORKSPACE"
+
+          if (!(Test-Path "./Dockerfile")) {
+            throw "Dockerfile not found in repository root"
+          }
+
+          if (!(Test-Path "./docker/docker-compose.yml")) {
+            throw "Docker Compose file not found"
+          }
+
+          Write-Host "Dockerfile found"
+          Write-Host "Docker Compose file found"
