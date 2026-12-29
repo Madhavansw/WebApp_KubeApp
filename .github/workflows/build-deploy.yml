@@ -65,7 +65,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Application build failed."
           }
+      
+      # 6.Verify Docker Hub Credentials
+      - name: Verify Docker Hub Credentials
+        shell: powershell
+        env:
+         DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+         DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          Write-Host "Checking credentials..."
 
+           if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_USERNAME)) {
+           throw "Username missing"
+           }
+
+          if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_TOKEN)) {
+          throw "Token missing"
+          } 
       # 6. Docker Hub Login
       - name: Docker Hub Login
         shell: powershell
