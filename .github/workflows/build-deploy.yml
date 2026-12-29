@@ -1,5 +1,5 @@
 
-name: Build Push and Deploy Local Docker
+name: Build Push and Deploy to Local Docker Desktop
 
 on:
   push:
@@ -10,35 +10,61 @@ on:
 
 jobs:
   build-deploy:
+    name: Build, Push and Deploy
     runs-on: [self-hosted, Windows, X64]
+
+    env:
+      DOTNET_INSTALL_DIR: ${{ runner.temp }}\.dotnet
+      DOCKER_IMAGE: madhavbmr7575/webapp-kubeapp
+      IMAGE_TAG: v1
 
     steps:
 
-      # 1. Checkout code
+      # 1. Checkout source code
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Setup .NET
-      - name: Setup .NET
+      # 2. Setup .NET 11
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '11.0.x'
+          cache: false
 
-      # 3. Restore
-      - name: Restore
+      # 3. Verify .NET SDK
+      - name: Verify .NET SDK
+        shell: powershell
+        run: |
+          dotnet --info
+          dotnet --list-sdks
+
+          if ($LASTEXITCODE -ne 0) {
+            throw ".NET SDK verification failed"
+          }
+
+      # 4. Restore NuGet packages
+      - name: Restore Dependencies
         shell: powershell
         run: |
           dotnet restore WebApp_KubeApp.csproj
 
-      # 4. Build
-      - name: Build
+          if ($LASTEXITCODE -ne 0) {
+            throw "NuGet restore failed"
+          }
+
+      # 5. Build application
+      - name: Build Application
         shell: powershell
         run: |
           dotnet build WebApp_KubeApp.csproj `
             --configuration Release `
             --no-restore
 
-      # 5. Verify Docker Desktop
+          if ($LASTEXITCODE -ne 0) {
+            throw "Application build failed"
+          }
+
+      # 6. Verify Docker Desktop
       - name: Verify Docker Desktop
         shell: powershell
         run: |
@@ -48,13 +74,37 @@ jobs:
             throw "Docker Desktop is not running"
           }
 
-      # 6. Login Docker Hub
+          docker info
+
+      # 7. Verify Docker files
+      - name: Verify Docker Files
+        shell: powershell
+        run: |
+          if (!(Test-Path "Dockerfile")) {
+            throw "Dockerfile not found"
+          }
+
+          if (!(Test-Path "docker/docker-compose.yml")) {
+            throw "docker/docker-compose.yml not found"
+          }
+
+          Write-Host "Docker files verified"
+
+      # 8. Docker Hub Login
       - name: Docker Hub Login
         shell: powershell
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets['dockethub-token'] }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_USERNAME)) {
+            throw "Docker Hub username is missing"
+          }
+
+          if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_TOKEN)) {
+            throw "Docker Hub token is missing"
+          }
+
           $env:DOCKERHUB_TOKEN |
             docker login -u $env:DOCKERHUB_USERNAME --password-stdin
 
@@ -62,36 +112,44 @@ jobs:
             throw "Docker Hub login failed"
           }
 
-      # 7. Build Docker image
+          Write-Host "Docker Hub login successful"
+
+      # 9. Build Docker image
       - name: Build Docker Image
         shell: powershell
         run: |
-          docker build -t madhavbmr7575/webapp-kubeapp:v1 .
+          docker build --pull `
+            -t "${env:DOCKER_IMAGE}:${env:IMAGE_TAG}" `
+            -f Dockerfile .
 
           if ($LASTEXITCODE -ne 0) {
-            throw "Docker build failed"
+            throw "Docker image build failed"
           }
 
-      # 8. Push image to Docker Hub
+      # 10. Push image to Docker Hub
       - name: Push Docker Image
         shell: powershell
         run: |
-          docker push madhavbmr7575/webapp-kubeapp:v1
+          docker push "${env:DOCKER_IMAGE}:${env:IMAGE_TAG}"
 
           if ($LASTEXITCODE -ne 0) {
-            throw "Docker push failed"
+            throw "Docker image push failed"
           }
 
-      # 9. Verify Compose file
-      - name: Verify Compose File
+          Write-Host "Image pushed successfully"
+
+      # 11. Validate Docker Compose
+      - name: Validate Docker Compose
         shell: powershell
         run: |
-          if (!(Test-Path "docker/docker-compose.yml")) {
-            throw "docker/docker-compose.yml not found"
+          docker compose -f docker/docker-compose.yml config
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Docker Compose configuration failed"
           }
 
-      # 10. Deploy to local Docker Desktop
-      - name: Deploy to Local Docker Desktop
+      # 12. Pull latest image
+      - name: Pull Docker Image
         shell: powershell
         run: |
           docker compose -f docker/docker-compose.yml pull
@@ -100,21 +158,34 @@ jobs:
             throw "Docker image pull failed"
           }
 
+      # 13. Deploy to local Docker Desktop
+      - name: Deploy to Local Docker Desktop
+        shell: powershell
+        run: |
           docker compose -f docker/docker-compose.yml up -d --force-recreate --remove-orphans
 
           if ($LASTEXITCODE -ne 0) {
             throw "Local Docker deployment failed"
           }
 
-      # 11. Verify local containers
-      - name: Verify Local Deployment
+          Write-Host "Application deployed successfully"
+
+      # 14. Verify running containers
+      - name: Verify Deployment
         shell: powershell
         run: |
           docker compose -f docker/docker-compose.yml ps
 
           docker ps
 
-      # 12. Logout
+      # 15. Show application logs
+      - name: Application Logs
+        if: always()
+        shell: powershell
+        run: |
+          docker logs --tail 50 webapp-kubeapp
+
+      # 16. Docker Hub Logout
       - name: Docker Hub Logout
         if: always()
         shell: powershell
