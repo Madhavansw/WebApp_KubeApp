@@ -1,18 +1,10 @@
 
-      - name: Verify Docker Files
-        shell: powershell
-        run: |
-          Set-Location $env:GITHUB_WORKSPACE
+services:
+  webapp:
+    image: madhavbmr7575/webapp-kubeapp:v1
+    container_name: webapp-kubeapp
 
-          Write-Host "Repository: $env:GITHUB_WORKSPACE"
+    ports:
+      - "8080:8080"
 
-          if (!(Test-Path "./Dockerfile")) {
-            throw "Dockerfile not found in repository root"
-          }
-
-          if (!(Test-Path "./docker/docker-compose.yml")) {
-            throw "Docker Compose file not found"
-          }
-
-          Write-Host "Dockerfile found"
-          Write-Host "Docker Compose file found"
+    restart: always
