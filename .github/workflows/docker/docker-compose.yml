@@ -1,8 +1,0 @@
-
-services:
-  webapp:
-    image: madhavbmr7575/webapp-kubeapp:v1
-    container_name: webapp-kubeapp
-    ports:
-      - "8080:8080"
-    restart: always
