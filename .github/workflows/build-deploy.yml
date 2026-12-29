@@ -1,207 +1,31 @@
-
-name: .NET 11 Web API - Build, Push and Deploy
+name: Build and deploy
 
 on:
   push:
-    branches:
-      - main
-
-  workflow_dispatch:
-
-permissions:
-  contents: read
+    branches: [main]
 
 jobs:
-  build-push-deploy:
-    name: Build, Push and Deploy
-    runs-on: [self-hosted, Windows, X64]
-
-    env:
-      IMAGE_NAME: madhavbmr7575/webapp-kubeapp
-
+  build:
+    runs-on: ubuntu-latest
     steps:
-
-      # 1. Checkout source code
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      # 2. Setup .NET 11 SDK
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
-        env:
-          DOTNET_INSTALL_DIR: ${{ github.workspace }}\.dotnet
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
         with:
-          dotnet-version: '11.0.x'
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: madhavbmr7575/my-image:latest
 
-      # 3. Verify .NET and Docker
-      - name: Verify Environment
-        shell: powershell
-        run: |
-          dotnet --info
-          docker version
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker is not available. Check Docker Desktop."
-          }
-
-      # 4. Restore NuGet packages
-      - name: Restore Dependencies
-        shell: powershell
-        run: |
-          dotnet restore WebApp_KubeApp.csproj
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "NuGet restore failed."
-          }
-
-      # 5. Build .NET application
-      - name: Build Application
-        shell: powershell
-        run: |
-          dotnet build WebApp_KubeApp.csproj `
-            --configuration Release `
-            --no-restore
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Application build failed."
-          }
-      
-      # 6.Verify Docker Hub Credentials
-      - name: Verify Docker Hub Credentials
-        shell: powershell
-        env:
-         DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-         DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          Write-Host "Checking credentials..."
-
-           if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_USERNAME)) {
-           throw "Username missing"
-           }
-
-          if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_TOKEN)) {
-          throw "Token missing"
-          } 
-      # 6. Docker Hub Login
-      - name: Docker Hub Login
-        shell: powershell
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_USERNAME)) {
-            throw "Docker Hub username is missing."
-          }
-
-          if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_TOKEN)) {
-            throw "Docker Hub token is missing."
-          }
-
-          $env:DOCKERHUB_TOKEN | docker login `
-            --username $env:DOCKERHUB_USERNAME `
-            --password-stdin
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker Hub login failed."
-          }
-
-      # 7. Build Docker image
-      - name: Build Docker Image
-        shell: powershell
-        run: |
-          $shortSha = $env:GITHUB_SHA.Substring(0,7)
-
-          docker build `
-            -t "${env:IMAGE_NAME}:latest" `
-            -t "${env:IMAGE_NAME}:$shortSha" `
-            .
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker image build failed."
-          }
-
-      # 8. Push images to Docker Hub
-      - name: Push Docker Image
-        shell: powershell
-        run: |
-          $shortSha = $env:GITHUB_SHA.Substring(0,7)
-
-          docker push "${env:IMAGE_NAME}:latest"
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker latest image push failed."
-          }
-
-          docker push "${env:IMAGE_NAME}:$shortSha"
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker SHA image push failed."
-          }
-
-      # 9. Pull latest image
-      - name: Pull Docker Image
-        shell: powershell
-        run: |
-          docker pull "${env:IMAGE_NAME}:latest"
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker image pull failed."
-          }
-
-      # 10. Remove existing container
-      - name: Remove Existing Container
-        shell: powershell
-        run: |
-          $existing = docker ps -a `
-            --filter "name=^/webapp-kubeapp$" `
-            --format "{{.Names}}"
-
-          if ($existing -contains "webapp-kubeapp") {
-            docker rm -f webapp-kubeapp
-
-            if ($LASTEXITCODE -ne 0) {
-              throw "Could not remove existing container."
-            }
-          }
-
-      # 11. Deploy to local Docker Desktop
-      - name: Deploy to Local Docker
-        shell: powershell
-        run: |
-          docker run -d `
-            --name webapp-kubeapp `
-            --restart unless-stopped `
-            -p 8080:8080 `
-            -e ASPNETCORE_ENVIRONMENT=Development `
-            "${env:IMAGE_NAME}:latest"
-
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker deployment failed."
-          }
-
-      # 12. Verify deployment
-      - name: Verify Deployment
-        shell: powershell
-        run: |
-          Start-Sleep -Seconds 10
-
-          $status = docker inspect `
-            --format '{{.State.Running}}' webapp-kubeapp
-
-          if ($LASTEXITCODE -ne 0 -or $status -ne "true") {
-            docker logs webapp-kubeapp
-            throw "Container is not running."
-          }
-
-          docker ps --filter "name=webapp-kubeapp"
-          docker logs --tail 50 webapp-kubeapp
-
-          Write-Host "Deployment successful!"
-          Write-Host "Swagger: http://localhost:8080/swagger"
-
-      # 13. Logout from Docker Hub
-      - name: Docker Hub Logout
-        if: always()
-        shell: powershell
-        run: |
-          docker logout
+  deploy:
+    needs: build
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: docker compose up -d --pull always
